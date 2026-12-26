@@ -1,0 +1,104 @@
+{
+  "globals": {
+    "users": [
+      {
+        "name": "tester",
+        "sshKey": "ssh-ed25519 TEST-ONLY"
+      }
+    ],
+    "ansible_key": "ssh-ed25519 TEST-ONLY",
+    "github_secret": "00000000-0000-0000-0000-000000000003",
+    "subnet": "10.0.1.0/24",
+    "gateway": "10.0.1.1",
+    "private_interface": "enp7s0",
+    "dns": [
+      "1.1.1.1",
+      "9.9.9.9"
+    ],
+    "odoo_base_domain": "example.org",
+    "bitwarden": {
+      "organization_id": "00000000-0000-0000-0000-000000000002",
+      "project_id": "00000000-0000-0000-0000-000000000001",
+      "api_url": "api",
+      "identity_url": "identity"
+    }
+  },
+  "nodes": {
+    "vpn01": {
+      "role": "standalone",
+      "nat_gateway": true,
+      "private_ipv4": "10.0.1.10",
+      "public_ipv4": "192.0.2.10"
+    },
+    "manager1": {
+      "role": "manager",
+      "private_ipv4": "10.0.1.20"
+    },
+    "manager2": {
+      "role": "manager",
+      "private_ipv4": "10.0.1.21"
+    },
+    "odoo1": {
+      "role": "worker",
+      "private_ipv4": "10.0.1.30"
+    },
+    "odoo2": {
+      "role": "worker",
+      "private_ipv4": "10.0.1.31"
+    }
+  },
+  "services": {
+    "vpn": {
+      "nodes": [
+        "vpn01"
+      ],
+      "wireguard": {
+        "port": 49911,
+        "subnet": "192.168.24.0/24",
+        "priv_key_secret_id": "00000000-0000-0000-0000-000000000004",
+        "route_all": false
+      }
+    },
+    "traefik": {
+      "nodes": [
+        "manager1",
+        "manager2"
+      ],
+      "version": "3.7",
+      "replicas": 2,
+      "traefik": {
+        "network": "odoo_proxy"
+      }
+    },
+    "demo": {
+      "nodes": [
+        "odoo1"
+      ],
+      "odoo": {
+        "workers": 2,
+        "repos": {
+          "extra": "https://github.com/example/test.git"
+        }
+      },
+      "version": "19.0",
+      "domain": "demo.example.org",
+      "max_memory": "4G",
+      "max_cpus": 2,
+      "project_name": "demo"
+    },
+    "internal": {
+      "nodes": [
+        "odoo2"
+      ],
+      "odoo": {
+        "workers": 1,
+        "repos": {}
+      },
+      "version": "19.0",
+      "domain": "",
+      "max_memory": "2G",
+      "max_cpus": 1,
+      "project_name": "internal"
+    }
+  }
+}

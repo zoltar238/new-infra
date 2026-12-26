@@ -1,8 +1,17 @@
 ---
+- name: Validate the wildcard certificate settings
+  ansible.builtin.assert:
+    that:
+      - traefik_base_domain is defined
+      - traefik_base_domain is match('^(?=.{1,251}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+      - traefik_acme_email | length > 0
+    fail_msg: Set traefik_base_domain in the inventory and TRAEFIK_ACME_EMAIL for ACME.
+
 - name: Validate the Odoo hostnames and router names
   ansible.builtin.assert:
     that:
       - item.domain is match('^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+      - item.domain.partition('.')[2] == traefik_base_domain
       - item.project_name is match('^[a-zA-Z0-9_-]+$')
   loop: "{{ traefik_odoo_sites }}"
   loop_control:
@@ -13,8 +22,7 @@
     that:
       - traefik_odoo_sites | map(attribute='domain') | unique | length == traefik_odoo_sites | length
       - traefik_odoo_sites | map(attribute='project_name') | unique | length == traefik_odoo_sites | length
-      - traefik_odoo_sites | length == 0 or traefik_acme_email | length > 0
-    fail_msg: Configure unique domains and project names, and set TRAEFIK_ACME_EMAIL for ACME.
+    fail_msg: Configure unique domains and project names.
 
 - name: Find eligible Traefik nodes
   community.docker.docker_swarm_info:
@@ -65,14 +73,12 @@
   ansible.builtin.stat:
     path: /etc/traefik-swarm/cloudflare.ini
   register: traefik_cloudflare_credentials
-  when: traefik_odoo_sites | length > 0
 
 - name: Require the Cloudflare credentials for configured domains
   ansible.builtin.assert:
     that:
       - traefik_cloudflare_credentials.stat.exists or (ansible_check_mode and traefik_cloudflare_token | length > 0)
-    fail_msg: Set TRAEFIK_CLOUDFLARE_API_TOKEN on the first run with Odoo domains.
-  when: traefik_odoo_sites | length > 0
+    fail_msg: Set TRAEFIK_CLOUDFLARE_API_TOKEN on the first wildcard deployment.
 
 - name: Ensure the proxy overlay network exists
   community.docker.docker_network:
@@ -92,7 +98,7 @@
 
 - name: Configure the certificate issuer
   ansible.builtin.copy:
-    content: "{{ {'email': traefik_acme_email, 'domains': traefik_odoo_sites | map(attribute='domain') | sort} | to_nice_json }}"
+    content: "{{ {'email': traefik_acme_email, 'base_domain': traefik_base_domain} | to_nice_json }}"
     dest: /etc/traefik-swarm/acme.json
     owner: root
     group: root
@@ -122,7 +128,6 @@
     argv:
       - /usr/bin/python3
       - /etc/traefik-swarm/apply.py
-      - --migrate-caddy
   register: traefik_deploy
   changed_when: "'Traefik service updated' in traefik_deploy.stdout_lines"
 

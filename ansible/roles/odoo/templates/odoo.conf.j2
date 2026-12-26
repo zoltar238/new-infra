@@ -1,5 +1,8 @@
 [options]
 dbfilter = .*
+{% if item.domain | default(false) %}
+list_db = False
+{% endif %}
 addons_path = {{ (['/usr/lib/python3/dist-packages/odoo/addons'] + (item.repos | map(attribute='name') | map('regex_replace', '^', '/mnt/') | list)) | join(',') }}
 log-db = False
 syslog = False

@@ -1,0 +1,44 @@
+---
+- name: Read local Swarm status
+  community.docker.docker_host_info:
+  register: swarm_join_local
+
+- name: Read Swarm join details from the first manager
+  community.docker.docker_swarm_info:
+  delegate_to: "{{ first_manager }}"
+  register: swarm_join_source
+  no_log: true
+
+- name: Check that the node can join or is already a manager of this Swarm
+  ansible.builtin.assert:
+    that:
+      - >-
+        swarm_join_local.host_info.Swarm.LocalNodeState == 'inactive' or
+        (swarm_join_local.host_info.Swarm.LocalNodeState == 'active' and
+         swarm_join_local.host_info.Swarm.ControlAvailable and
+         (swarm_join_local.host_info.Swarm.Cluster.ID | default('')) == swarm_join_source.swarm_facts.ID)
+    fail_msg: >-
+      {{ inventory_hostname }} has Swarm state {{ swarm_join_local.host_info.Swarm.LocalNodeState }}.
+      It must be inactive or already be a manager of the Swarm on {{ first_manager }}.
+
+- name: Join Swarm as manager
+  community.docker.docker_swarm:
+    state: join
+    advertise_addr: "{{ ansible_host | default(inventory_hostname) }}"
+    join_token: "{{ swarm_join_source.swarm_facts.JoinTokens.Manager }}"
+    remote_addrs:
+      - "{{ hostvars[first_manager].ansible_host | default(first_manager) }}:2377"
+  when: swarm_join_local.host_info.Swarm.LocalNodeState == 'inactive'
+  no_log: true
+
+- name: Wait for the node to become a manager of this Swarm
+  community.docker.docker_host_info:
+  register: swarm_join_status
+  until: >-
+    swarm_join_status is succeeded and
+    swarm_join_status.host_info.Swarm.LocalNodeState == 'active' and
+    swarm_join_status.host_info.Swarm.ControlAvailable and
+    (swarm_join_status.host_info.Swarm.Cluster.ID | default('')) == swarm_join_source.swarm_facts.ID
+  retries: 10
+  delay: 3
+  when: not ansible_check_mode and swarm_join_local.host_info.Swarm.LocalNodeState == 'inactive'

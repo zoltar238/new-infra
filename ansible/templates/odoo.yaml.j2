@@ -1,0 +1,93 @@
+version: "3.8"
+{% set odoo_dir = '/opt/odoo_' ~ item.project_name %}
+{% set odoo_domain = item.domain | default('') %}
+services:
+  db:
+    image: pgvector/pgvector:pg18-trixie
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == {{ item.node }}
+    secrets: [db_password]
+    environment:
+      - POSTGRES_DB=postgres
+      - POSTGRES_PASSWORD_FILE=/run/secrets/db_password
+      - POSTGRES_USER=odoo
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    volumes:
+      - db_data:/var/lib/postgresql/data/pgdata
+      - {{ odoo_dir }}/config/postgresql.conf:/etc/postgresql/postgresql.conf
+
+  odoo:
+    image: odoo:{{ item.version }}
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == {{ item.node }}
+      resources:
+{% if item.max_memory or item.max_cpus %}
+        limits:
+{% if item.max_memory %}
+          memory: {{ item.max_memory }}
+{% endif %}
+{% if item.max_cpus %}
+          cpus: '{{ item.max_cpus }}'
+{% endif %}
+{% endif %}
+        reservations:
+          memory: 300M
+          cpus: '0.100'
+{% if odoo_domain %}
+      labels:
+        traefik.enable: "true"
+        traefik.swarm.network: {{ traefik_swarm_network | tojson }}
+        traefik.http.routers.{{ item.project_name }}-web.rule: {{ ('Host(`' ~ odoo_domain ~ '`)') | tojson }}
+        traefik.http.routers.{{ item.project_name }}-web.entrypoints: websecure
+        traefik.http.routers.{{ item.project_name }}-web.service: {{ item.project_name }}-web
+        traefik.http.services.{{ item.project_name }}-web.loadbalancer.server.port: "8069"
+        traefik.http.routers.{{ item.project_name }}-ws.rule: {{ ('Host(`' ~ odoo_domain ~ '`) && (Path(`/websocket`) || PathPrefix(`/websocket/`))') | tojson }}
+        traefik.http.routers.{{ item.project_name }}-ws.entrypoints: websecure
+        traefik.http.routers.{{ item.project_name }}-ws.priority: "100"
+        traefik.http.routers.{{ item.project_name }}-ws.service: {{ item.project_name }}-ws
+        traefik.http.services.{{ item.project_name }}-ws.loadbalancer.server.port: "8072"
+{% endif %}
+{% if odoo_domain %}
+    networks:
+      - default
+      - proxy
+{% else %}
+    ports:
+      - target: 8069
+        protocol: tcp
+        mode: ingress
+{% endif %}
+    volumes:
+      - {{ odoo_dir }}/config:/etc/odoo
+      - odoo_data:/var/lib/odoo
+{% for repo in item.repos %}
+      - {{ odoo_dir }}/{{ repo.name }}:/mnt/{{ repo.name }}
+{% endfor %}
+    secrets: [db_password]
+    environment:
+      - HOST=db
+      - USER=odoo
+      - PASSWORD_FILE=/run/secrets/db_password
+      - DB_TEMPLATE=template0
+
+volumes:
+  odoo_data: {}
+  db_data: {}
+{% if odoo_domain %}
+networks:
+  default: {}
+  proxy:
+    name: {{ traefik_swarm_network | tojson }}
+    external: true
+{% endif %}
+
+secrets:
+  db_password:
+    name: {{ item.project_name }}_db_password
+    external: true

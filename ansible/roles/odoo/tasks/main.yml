@@ -1,11 +1,4 @@
 ---
-- name: Create swarm manager project dir with hosts
-  file:
-    path: "/opt/{{ item.project_name }}"
-    state: directory
-  loop: "{{ odoo_hosts }}"
-  delegate_to: "{{ groups['swarm_managers'][0] }}"
-
 - name: Create project dir
   file:
     path: "{{ odoo_dir_prefix }}{{ item.project_name }}"
@@ -49,11 +42,32 @@
     dest: "{{ odoo_dir_prefix }}{{ item.project_name }}/config/postgresql.conf"
   loop: "{{ odoo_hosts }}"
 
-- name: Generate compose files
+- name: Generate Compose files on the Swarm managers
   ansible.builtin.template:
-    src: compose.yaml.j2
-    dest: "/opt/{{ item.project_name }}/compose.yaml"
-  loop: "{{ odoo_hosts }}"
-  delegate_to: "{{ groups['swarm_managers'][0] }}"
+    src: compose.yaml
+    dest: "/opt/{{ item.project_name }}/"
+  loop: "{{ odoo_hosts | product(groups['swarm_managers']) | list }}"
+  loop_control:
+    loop_var: compose_target
+    label: "{{ compose_target.0.project_name }} on {{ compose_target.1 }}"
+  vars:
+    item: "{{ compose_target.0 }}"
+  delegate_to: "{{ compose_target.1 }}"
   register: odoo_compose
+  ignore_unreachable: true
+
+- name: Collect Compose copies available for deployment
+  ansible.builtin.set_fact:
+    odoo_compose_ready: "{{ odoo_compose.results | select('ansible.builtin.reachable') | list }}"
+  changed_when: odoo_compose_ready | selectattr('changed') | list | length > 0
   notify: Deploy changed Odoo stacks
+
+- name: Require a Compose copy for every Odoo project
+  ansible.builtin.assert:
+    that: odoo_projects_without_compose | length == 0
+    fail_msg: "No Swarm manager received a Compose file for {{ odoo_projects_without_compose | join(', ') }}."
+    quiet: true
+  vars:
+    odoo_projects_without_compose: >-
+      {{ odoo_hosts | map(attribute='project_name') | difference(
+         odoo_compose_ready | map(attribute='compose_target.0.project_name') | list) }}

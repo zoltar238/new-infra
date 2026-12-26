@@ -1,15 +1,9 @@
 ---
 - name: Deploy changed Odoo stacks
-  ansible.builtin.command:
-    argv:
-      - docker
-      - stack
-      - deploy
-      - --compose-file
-      - "{{ compose_result.dest }}"
-      - "{{ compose_result.item.project_name }}"
-  loop: "{{ odoo_compose.results | selectattr('changed') | list }}"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/deploy_stack.yml"
+  loop: >-
+    {{ odoo_compose_ready | selectattr('changed')
+       | map(attribute='compose_target.0.project_name') | unique | list }}
   loop_control:
-    loop_var: compose_result
-    label: "{{ compose_result.item.project_name }}"
-  delegate_to: "{{ groups['swarm_managers'][0] }}"
+    loop_var: odoo_project
+  when: not ansible_check_mode

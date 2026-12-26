@@ -1,0 +1,23 @@
+# Managed by Ansible. TLS terminates at Traefik.
+global
+    user haproxy
+    group haproxy
+    stats socket /run/haproxy/admin.sock mode 600 level user
+
+defaults
+    mode tcp
+    timeout connect 5s
+    timeout client 1h
+    timeout server 1h
+    retries 2
+    option redispatch
+
+{% for port in [80, 443] %}
+listen traefik_{{ port }}
+    bind {{ ansible_host }}:{{ port }}
+    balance roundrobin
+{% for manager in groups['swarm_managers'] %}
+    server {{ manager }} {{ hostvars[manager].ansible_host }}:{{ port }} check inter 3s fall 3 rise 2
+{% endfor %}
+
+{% endfor %}

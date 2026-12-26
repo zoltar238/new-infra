@@ -1,0 +1,39 @@
+#cloud-config
+users:
+  - name: ansible
+    groups: sudo
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+ssh_pwauth: false
+disable_root: true
+%{ if nat_gateway ~}
+
+write_files:
+  - path: /etc/netplan/60-private-network.yaml
+    owner: root:root
+    permissions: '0600'
+    content: |
+      network:
+        version: 2
+        ethernets:
+          ${private_interface}:
+            addresses:
+              - ${private_ipv4}/32
+            routes:
+              - to: ${gateway}/32
+                scope: link
+              - to: ${subnet}
+                via: ${gateway}
+%{ endif ~}
+
+runcmd:
+  - sed -i 's/^#*PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
+  - sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
+  - systemctl restart ssh || systemctl restart sshd
+%{ if nat_gateway ~}
+  - [netplan, apply]
+%{ endif ~}

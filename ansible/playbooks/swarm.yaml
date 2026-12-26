@@ -1,14 +1,26 @@
 ---
+- name: Install docker
+  hosts: swarm
+  become: true
+  roles:
+    - docker
+
 - name: Initialize swarm
   hosts: swarm_managers[0]
   become: true
   roles:
-    - docker
     - swarm_managers
+
+- name: Join Additional Managers
+  hosts: swarm_managers[1:]
+  become: true
+  vars:
+    first_manager: "{{ groups['swarm_managers'][0] }}"
+  roles:
+    - swarm_managers_join
 
 - name: Join swarm workers
   hosts: swarm_workers
   become: true
   roles:
-    - docker
     - swarm_workers

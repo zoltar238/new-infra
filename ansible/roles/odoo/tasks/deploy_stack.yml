@@ -1,0 +1,27 @@
+---
+- name: Deploy {{ odoo_project }} on the first manager that succeeds
+  ansible.builtin.command:
+    argv:
+      - docker
+      - stack
+      - deploy
+      - --compose-file
+      - "/opt/{{ odoo_project }}/compose.yaml"
+      - "{{ odoo_project }}"
+  loop: >-
+    {{ odoo_compose_ready | selectattr('compose_target.0.project_name', 'equalto', odoo_project)
+       | map(attribute='compose_target.1') | list }}
+  loop_control:
+    loop_var: odoo_manager
+    break_when:
+      - (odoo_deploy.rc | default(1)) == 0
+  delegate_to: "{{ odoo_manager }}"
+  register: odoo_deploy
+  ignore_errors: true
+  ignore_unreachable: true
+
+- name: Require a successful deployment of {{ odoo_project }}
+  ansible.builtin.assert:
+    that: odoo_deploy.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | list | length > 0
+    fail_msg: "No Swarm manager successfully deployed {{ odoo_project }}. Check the errors from the deployment attempts."
+    quiet: true

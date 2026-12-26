@@ -6,3 +6,11 @@
     - wg_keys
     - wg_conf
     - wg_clients
+
+- name: Forward public HTTP and HTTPS to Traefik
+  hosts: vpn
+  become: true
+  gather_facts: false
+  roles:
+    - role: haproxy
+      tags: [haproxy]

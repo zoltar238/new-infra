@@ -1,45 +1,9 @@
-- name: Bootstrap server
-  hosts: all
-  gather_facts: false
-
-  tasks:
-    - name: Verify if we can connect with ansible user
-      ansible.builtin.wait_for_connection:
-        timeout: 5
-      vars:
-        ansible_user: ansible
-      register: ansible_connected
-      ignore_errors: true
-      ignore_unreachable: true
-
-    - name: Run bootstrap if needed
-      when: ansible_connected is failed or ansible_connected is unreachable
-      block:
-        - name: Reset SSH connection
-          ansible.builtin.meta: reset_connection
-
-        - name: Run bootstrap role as root
-          ansible.builtin.include_role:
-            name: bootstrap
-          vars:
-            ansible_user: "{{ initial_user }}"
-            ansible_become: "{{ initial_user != 'root' }}"
-            ansible_become_user: root
-
-        - name: Reset SSH connection after bootstrap
-          ansible.builtin.meta: reset_connection
-
 - name: Provision users and harden sshd
   hosts: all
   become: true
   gather_facts: false
 
   tasks:
-    - name: Ensure sudo is installed
-      ansible.builtin.apt:
-        name: sudo
-        state: present
-
     - name: Ensure group for allowed SSH users
       ansible.builtin.group:
         name: sshusers

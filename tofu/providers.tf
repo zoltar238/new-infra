@@ -2,7 +2,7 @@ terraform {
   required_providers {
     hcloud = {
       source  = "hetznercloud/hcloud"
-      version = "1.70.2"
+      version = "1.72.0"
     }
     bitwarden-secrets = {
       source  = "bitwarden/bitwarden-secrets"
@@ -12,13 +12,19 @@ terraform {
       version = "1.5.2"
       source  = "ansible/ansible"
     }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "5.30.0"
+    }
   }
 }
 
+provider "cloudflare" {}
+
 provider "bitwarden-secrets" {
-  identity_url    = "https://identity.bitwarden.eu"
-  api_url         = "https://api.bitwarden.eu"
-  organization_id = "852485cd-37ef-4a1d-97c7-b4fa00b61dd7"
+  identity_url    = var.bitwarden.identity_url
+  api_url         = var.bitwarden.api_url
+  organization_id = var.bitwarden.project_id
 }
 
 provider "hcloud" {
